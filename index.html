@@ -653,7 +653,7 @@
   // This loader uses a Blob worker that importScripts() multiple candidate URLs.
   // It also tries a LOCAL "./stockfish.js" first (recommended best fix).
   const STOCKFISH_CANDIDATES = [
-  "./stockfish.js",
+  "./engine/stockfish-nnue-16-single.js",
   "https://cdn.jsdelivr.net/npm/stockfish@18/src/stockfish.js",
   "https://unpkg.com/stockfish@18/src/stockfish.js"
 ];
@@ -731,6 +731,10 @@
             sfSend("setoption name Hash value 128");
             sfSend("setoption name Threads value 4");
             sfSend("setoption name Skill Level value " + sfSkill);
+            
+            sfSend("setoption name EvalFile value engine/nn-5af11540bbfe.nnue");
+            sfSend("setoption name Use NNUE value true");
+            
             requestEval();
             return;
           }
@@ -818,24 +822,30 @@
   }
 
   function requestBestmove(purpose){
-    if(!sfReady) return;
+  if(!sfReady) return;
 
-    sfToken++;
-    const token = sfToken;
+  sfToken++;
+  const token = sfToken;
 
-    const fen = boardToFEN();
-    sfPendingBestmove = { token, purpose };
+  const fen = boardToFEN();
+  sfPendingBestmove = { token, purpose };
 
-    sfSend("stop");
-    sfSend("position fen " + fen);
+  // stop any previous search
+  sfSend("stop");
+  sfSend("position fen " + fen);
 
-    let depth = 12;
-    if (sfSkill > 8) depth = 16;
-    if (sfSkill > 12) depth = 19;
-    if (sfSkill >= 20) depth = 22;
+  // ⭐ Smooth strength scaling based on SF level
+  // produces noticeable difference between levels
+  let depth = 10 + Math.floor(sfSkill / 2);
 
-    sfSend("go depth " + depth);
-  }
+  if (sfSkill >= 15) depth += 3;
+  if (sfSkill >= 20) depth += 3;
+
+  // safety clamp (prevents browser freeze)
+  depth = Math.min(depth, 24);
+
+  sfSend("go depth " + depth);
+}
 
   function handleBestmove(bestUCI){
     if(!sfPendingBestmove) return;
